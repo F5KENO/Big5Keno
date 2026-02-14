@@ -1,0 +1,1606 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f1a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+
+  <title>Fabulous Five Keno™ v1.1</title>
+
+  <style>
+    :root{
+      --cell: 40px;
+      --gap: 6px;
+      --board: calc(var(--cell) * 7 + var(--gap) * 6);
+      --kenoCellH: calc(var(--cell) * 0.52);
+      --pad: 10px;
+    }
+
+    *{ box-sizing:border-box; }
+    html{ overflow-x:hidden; }
+    body{
+      margin:0;
+      min-height:100vh;
+      overflow-x:hidden;
+      background:#0b0f1a;
+      font-family:Arial,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+      display:flex;
+      justify-content:center;
+      /* safe-area padding for iOS notch + Capacitor */
+      padding:calc(var(--pad) + env(safe-area-inset-top, 0px))
+              calc(var(--pad) + env(safe-area-inset-right, 0px))
+              calc(var(--pad) + env(safe-area-inset-bottom, 0px))
+              calc(var(--pad) + env(safe-area-inset-left, 0px));
+      overscroll-behavior:none;
+      -webkit-user-select:none;
+      user-select:none;
+      -webkit-tap-highlight-color:transparent;
+    }
+
+    /* Main wrapper for the whole game UI */
+    #game-container{
+      width:var(--board);
+      max-width:95vw;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:10px;
+      transform-origin:center top;
+    }
+
+    h2{
+      margin:0;
+      font-size:22px;
+      font-weight:900;
+      line-height:1.1;
+      text-align:center;
+      background:linear-gradient(90deg,#ff0000,#28a745,#339CFF,#003399);
+      -webkit-background-clip:text;
+      background-clip:text;
+      color:transparent;
+    }
+
+    #errBox{display:none;width:var(--board);max-width:95vw;background:#ffdad6;border:2px solid #ff4a3d;border-radius:12px;padding:10px;color:#3b0a06;font-weight:900}
+
+    /* Phone diagnostics overlay (only when enabled) */
+    #phoneDiag{
+      position:fixed;
+      left:8px;
+      right:8px;
+      bottom:8px;
+      z-index:9999;
+      display:none;
+      background:rgba(0,0,0,0.82);
+      color:#fff;
+      border:1px solid rgba(255,255,255,0.18);
+      border-radius:12px;
+      padding:10px;
+      font-size:11px;
+      line-height:1.25;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    #phoneDiag .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+    #phoneDiag .k{opacity:.85;font-weight:900}
+    #phoneDiag .v{font-weight:900}
+    #phoneDiag .ok{color:#9dffb3}
+    #phoneDiag .bad{color:#ffb3ad}
+    #phoneDiag .warn{color:#ffe59a}
+    #phoneDiag button{height:26px;padding:0 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.10);color:#fff;font-weight:900;cursor:pointer}
+    #phoneDiag button:active{transform:translateY(1px)}
+    #phoneDiag code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px}
+    #phoneDiag .lines{margin-top:6px;display:grid;gap:4px}
+    #phoneDiag .line{display:flex;gap:6px;align-items:flex-start}
+    #phoneDiag .dot{width:8px;height:8px;border-radius:50%;margin-top:4px;flex:0 0 auto}
+    #phoneDiag .dot.ok{background:#28a745}
+    #phoneDiag .dot.bad{background:#ff4a3d}
+    #phoneDiag .dot.warn{background:#ffbf00}
+
+    /* Credit bar */
+    #creditBar{
+      width:var(--board);
+      display:grid;
+      grid-template-columns:repeat(4,1fr);
+      gap:6px;
+    }
+    #creditBar > div{
+      background:#0b3d91; /* blue blocks */
+      border:2px solid #1f6feb; /* blue outline */
+      border-radius:10px;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      text-align:center;
+    }
+    #creditBar .label{font-size:10px;font-weight:900;color:#fff;line-height:1}
+    #creditBar .value{font-size:12px;font-weight:900;line-height:1.1;color:#fff}
+    #creditBar .topStat{padding:3px 4px}
+    #creditBar .topStat .label{font-size:9px}
+    #creditBar .topStat .value{font-size:11px}
+    #creditBar .mainStat{padding:6px 4px}
+    #creditBar .mainStat .label{font-size:9px}
+    #creditBar .mainStat .value{font-size:12px}
+    #creditBar .mainStat:nth-of-type(5){grid-column:1 / span 2}
+    #creditBar .mainStat:nth-of-type(6){grid-column:3 / span 2}
+    #creditBar > div:nth-child(5) .value,
+    #creditBar > div:nth-child(6) .value{font-size:18px;line-height:1.05;font-weight:900}
+
+    /* Board */
+    #boardWrap{position:relative;width:var(--board);max-width:95vw}
+    .grid{
+      width:var(--board);
+      display:grid;
+      grid-template-columns:repeat(7,var(--cell));
+      grid-template-rows:repeat(7,var(--cell));
+      gap:var(--gap);
+      position:relative;
+      touch-action:manipulation;
+    }
+    .cell{
+      width:var(--cell);
+      height:var(--cell);
+      border:2px solid #1f6feb;
+      background:#0b3d91; /* blue blocks */
+      border-radius:6px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:900;
+      user-select:none;
+      color:#fff; /* white numbers */
+    }
+
+    .combo{
+      background:#ffffff; /* white blocks */
+      border-color:#1f6feb;
+      font-size:18px;
+      font-weight:900;
+      color:#000; /* black fonts */
+    }
+    .combo-red{background:#ffdad6;border-color:#ff4a3d}
+    .combo-green{background:#d9ffe5;border-color:#2abf5a}
+
+    .fab5{background:#1f6feb;border-color:#5fa8ff;font-size:14px;color:#fff}
+    .fab5-center{background:#ffe69a;border-color:#ffbf00}
+    .hit{background:#0b3d91 !important;color:#fff;border-color:#003399 !important}
+    .hit-free{outline:2px solid #28a745}
+    .line-win{box-shadow:0 0 0 2px rgba(255,215,0,.7) inset}
+
+    /* Thin single-line control buttons */
+    .controls{width:var(--board)}
+    .top-row{display:flex;gap:4px;flex-wrap:nowrap}
+    .controls button{
+      flex:1;
+      height:28px;
+      padding:0 6px;
+      font-size:12px;
+      line-height:1;
+      border:none;
+      border-radius:8px;
+      font-weight:900;
+      cursor:pointer;
+      background:#003399;
+      color:#fff;
+      white-space:nowrap;
+    }
+    .controls button#payTableBtn,
+    .controls button#kenoBtn{background:#1f6feb}
+    .controls button.locked-fade{opacity:.45;cursor:not-allowed}
+
+    /* Pay table + Keno wrap */
+    #payTable,#kenoWrap{
+      width:var(--board);
+      max-width:95vw;
+      background:#000;
+      border:2px solid #1f6feb;
+      border-radius:12px;
+      padding:8px;
+      color:#fff;
+      margin-left:auto;
+      margin-right:auto;
+      display:none;
+      align-items:center;
+      justify-content:center;
+    }
+    #payTable.visible,#kenoWrap.visible{display:flex}
+    #kenoWrap{overflow:hidden}
+
+    /* Pay table typography */
+    #payTable{
+      display:none;
+      align-items:flex-start;
+      justify-content:flex-start;
+      font-size:11px;
+      line-height:1.1;
+    }
+    #payTable.visible{display:block}
+    #payTable strong{display:block;margin-top:2px;margin-bottom:1px;font-size:12px;font-weight:900;letter-spacing:.2px}
+    #payTable em{display:block;margin-top:2px;margin-bottom:2px;font-size:10px;opacity:.9}
+    #payTable br{line-height:1.05}
+
+    /* Keno board: smaller, rectangular, uniform number size, blue outline, same width */
+    .keno-board{
+      display:grid;
+      grid-template-columns:repeat(10, minmax(0, 1fr));
+      gap:4px;
+      background:#000;
+      padding:6px;
+      border-radius:12px;
+      border:2px solid #1f6feb;
+      width:100%;
+      max-width:100%;
+      margin:0 auto;
+    }
+    .keno-cell{
+      height:var(--kenoCellH);
+      min-width:0;
+      border-radius:6px;
+      border:2px solid #1f6feb;
+      background:#0b3d91; /* blue blocks */
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:900;
+      line-height:1;
+      font-size:clamp(10px, calc(var(--kenoCellH) * 0.62), 14px);
+      user-select:none;
+      color:#fff; /* white numbers */
+    }
+    .keno-hit{background:#28a745;color:#fff;border-color:#1e7e34}
+    .keno-hit-free{background:#28a745;color:#fff;border-color:#1e7e34}
+
+    /* AV + bet panels */
+    #avControls{width:var(--board);display:flex;gap:8px;flex-wrap:wrap}
+    .fade-panel{opacity:0;transition:opacity .2s ease, transform .2s ease}
+    .fade-panel:hover,.fade-panel:focus-within,.fade-panel.active{opacity:1}
+    .fade-panel.active{transform:translateY(-1px)}
+    @media (hover:none){ .fade-panel{opacity:0} }
+
+    #avControls .block{flex:1;min-width:140px;background:#fff;border:1px solid #cfd8e3;border-radius:12px;padding:8px}
+    #avControls .hdr{display:flex;justify-content:space-between;font-size:10px;font-weight:900;color:#003366;margin-bottom:6px}
+
+    #betPanel{width:var(--board);display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:#fff;border:1px solid #cfd8e3;border-radius:12px;padding:8px}
+    #betPanel button{height:28px;border:none;border-radius:10px;background:#e9ecef;font-weight:900;cursor:pointer}
+    #betPanel .denomBtn.active{background:#003399;color:#fff}
+
+    /* Idle / Attract overlay */
+    #attractOverlay{
+      position:absolute;
+      inset:0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      flex-direction:column;
+      gap:10px;
+      border-radius:14px;
+      background:rgba(0,0,0,0.55);
+      backdrop-filter: blur(2px);
+      z-index:30;
+      user-select:none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #attractOverlay.show{display:flex}
+    .attractBadge{
+      width:calc(var(--cell) * 5 + var(--gap) * 4);
+      height:calc(var(--cell) * 5 + var(--gap) * 4);
+      max-width:100%;
+      border-radius:22px;
+      transform:translateZ(0);
+      animation:attractFloat 2.8s ease-in-out infinite;
+      filter: drop-shadow(0 10px 18px rgba(0,0,0,0.55));
+    }
+    .attractHint{font-weight:900;letter-spacing:.6px;font-size:12px;color:rgba(255,255,255,0.9);text-transform:uppercase;animation:attractPulse 1.6s ease-in-out infinite}
+    @keyframes attractFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.01)}}
+    @keyframes attractPulse{0%,100%{opacity:.75}50%{opacity:1}}
+  </style>
+  <!-- PayPal SDK (replace YOUR_CLIENT_ID with live ID) -->
+  <script src="https://www.paypal.com/sdk/js?client-id=YOUR_CLIENT_ID&currency=USD"></script>
+</head>
+
+<body>
+  <div id="game-container">
+    <h2>Fabulous Five Keno™ v1.1<span style="font-size:12px;vertical-align:super;margin-left:2px">©</span></h2>
+
+    <div id="errBox"></div>
+    <div id="phoneDiag" aria-live="polite"></div>
+
+    <div id="creditBar">
+      <div class="topStat"><span class="label">DENOM</span><span id="denomValue" class="value">$0.10</span></div>
+      <div class="topStat"><span class="label">WAGER (x12)</span><span id="wagerValue" class="value">$1.20</span></div>
+      <div class="topStat"><span class="label">GOLD</span><span id="goldValue" class="value">0</span></div>
+      <div class="topStat"><span class="label">FREE</span><span id="freeValue" class="value">0</span></div>
+
+      <div class="mainStat"><span class="label">CREDIT</span><span id="creditValue" class="value">$100.00</span></div>
+      <div class="mainStat"><span class="label">WON</span><span id="wonValue" class="value">$0.00</span></div>
+    </div>
+
+    <div id="boardWrap" aria-label="Fab5 Board Area">
+      <div class="grid" id="grid" aria-label="Fab5 Board"></div>
+
+      <div id="attractOverlay" aria-hidden="true">
+        <div class="attractBadge" role="img" aria-label="F5 Logo">
+          <svg viewBox="0 0 200 200" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="f5g" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff0000"/>
+                <stop offset="0.35" stop-color="#28a745"/>
+                <stop offset="0.65" stop-color="#339CFF"/>
+                <stop offset="1" stop-color="#003399"/>
+              </linearGradient>
+              <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.5" result="b"/>
+                <feMerge>
+                  <feMergeNode in="b"/>
+                  <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+              </filter>
+            </defs>
+            <rect x="14" y="14" width="172" height="172" rx="28" fill="#0b3d91" stroke="#ffbf00" stroke-width="10"/>
+            <rect x="26" y="26" width="148" height="148" rx="22" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2"/>
+            <text x="100" y="108" text-anchor="middle" font-family="Arial Black, Arial, system-ui" font-size="86" font-weight="900" fill="url(#f5g)" filter="url(#softGlow)">F5</text>
+            <text x="100" y="148" text-anchor="middle" font-family="Arial Black, Arial, system-ui" font-size="28" font-weight="900" fill="#ffbf00" letter-spacing="3">KENO</text>
+          </svg>
+        </div>
+        <div class="attractHint">Tap to Play</div>
+      </div>
+    </div>
+
+        <!-- PayPal button container -->
+    <div id="paypal-button-container" style="width:var(--board);margin-bottom:6px"></div>
+
+    <div class="controls">
+      <div class="top-row">
+        <button id="quickPickBtn" type="button">Quick Pick</button>
+        <button id="startBtn" type="button" class="play-btn">▶ Play</button>
+        <button id="payTableBtn" type="button">Pay Table</button>
+        <button id="kenoBtn" type="button">Keno Board</button>
+      </div>
+    </div>
+
+    <div id="payTable">
+      <strong>Pay Table — Stand Alone (FREE to Play)</strong><br>
+      <em>GOOD LUCK Fabulous Five Players!</em><br><br>
+
+      <strong>Fab5 Board • Dark Blue Hits</strong><br>
+      Gold Hit = <strong>2 Free Games</strong><br>
+      3 out of 5 = <strong>25 Coins</strong><br>
+      4 out of 5 = <strong>75 Coins</strong><br>
+      5 out of 5 = <strong>250 Coins</strong><br><br>
+
+      <strong>Multipliers (Fab5 Combo Blocks / Columns 1–12)</strong><br>
+      Red Combo Block on a paying line = <strong>x5</strong> (applied once)<br>
+      Green Combo Block on a paying line = <strong>x2</strong> (applied once)<br><br>
+
+      <strong>Free Game Pay</strong><br>
+      Base Pay × Red (x5) × Green (x2) × Denomination × Bet<br><br>
+
+      <strong>Wager per Play</strong><br>
+      Denomination × Bet × 12<br>
+    </div>
+
+    <div id="kenoWrap">
+      <div class="keno-board" id="kenoBoard" aria-label="Keno Board 1-80"></div>
+    </div>
+
+    <div id="avControls">
+      <div class="block fade-panel" id="voicePanel" tabindex="0">
+        <div class="hdr"><span>VOICE</span><span id="voiceLabel">♀</span></div>
+        <div style="display:flex;gap:4px">
+          <button id="voiceFemale" type="button" style="font-size:12px;padding:2px 8px">♀</button>
+          <button id="voiceMale" type="button" style="font-size:12px;padding:2px 8px">♂</button>
+          <button id="voiceMute" type="button" style="font-size:12px;padding:2px 8px">🔇</button>
+        </div>
+      </div>
+
+      <div class="block fade-panel" id="volumePanel" tabindex="0">
+        <div class="hdr"><span>VOLUME</span><span id="volumeLabel">80%</span></div>
+        <input id="volumeSlider" type="range" min="0" max="100" value="80" />
+      </div>
+
+      <div class="block fade-panel" id="speedPanel" tabindex="0">
+        <div class="hdr"><span>SPEED</span><span id="speedLabel">1.0x</span></div>
+        <input id="speedSlider" type="range" min="0.5" max="5.0" step="0.1" value="1.0" />
+      </div>
+    </div>
+
+    <div id="betPanel" class="fade-panel" tabindex="0">
+      <span style="font-weight:900;color:#003366;font-size:9px">Denom</span>
+      <button class="denomBtn" type="button" data-denom="0.01">.01</button>
+      <button class="denomBtn" type="button" data-denom="0.02">.02</button>
+      <button class="denomBtn" type="button" data-denom="0.05">.05</button>
+      <button class="denomBtn" type="button" data-denom="0.10">.10</button>
+      <button class="denomBtn" type="button" data-denom="0.25">.25</button>
+      <button class="denomBtn" type="button" data-denom="1">$1</button>
+
+      <span style="margin-left:4px;font-weight:900;color:#003366;font-size:9px">Bet</span>
+      <button id="betDown" type="button">-</button>
+      <span id="betValue" style="min-width:16px;text-align:center;font-weight:900;font-size:9px">1</span>
+      <button id="betUp" type="button">+</button>
+      <button id="maxBetBtn" type="button" style="margin-left:3px;font-size:9px;background:linear-gradient(145deg,#ff9800,#e68900)">MAX</button>
+    </div>
+
+    <audio id="kenoHitSound" src="https://actions.google.com/sounds/v1/cartoon/pop.ogg"></audio>
+    <audio id="kenoFreeHitSound" src="https://actions.google.com/sounds/v1/science_fiction/alien_beep.ogg"></audio>
+    <audio id="fab5HitSound" src="https://actions.google.com/sounds/v1/cartoon/wood_tap.ogg"></audio>
+    <audio id="centerHitSound" src="https://actions.google.com/sounds/v1/cartoon/ta_da.ogg"></audio>
+    <audio id="comboMoveSound" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg"></audio>
+    <audio id="comboStopSound" src="https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg"></audio>
+    <audio id="fabFiveStingSound" src="https://actions.google.com/sounds/v1/drums/bass_drum.ogg"></audio>
+
+    <script>
+      (function(){
+        'use strict';
+
+        // ---------- PWA Cache Version ----------
+        const CACHE_NAME = "f5keno-cache-v2";
+
+        // ---------- Premium Gate (local unlock) ----------
+        try{
+          if(localStorage.getItem('f5_loggedin') !== 'true'){
+            // comment out next line if you want fully free mode
+            // window.location.href = 'login.html';
+          }
+        }catch(_e){}
+
+        // ---------- Global error overlay ----------
+        var errBox = document.getElementById('errBox');
+        window.addEventListener('error', function(ev){
+          try{
+            if(!errBox) return;
+            errBox.style.display = 'block';
+            errBox.textContent = 'Error: ' + (ev && ev.message ? ev.message : 'Unknown') + (ev && ev.filename ? (' @ ' + ev.filename + ':' + ev.lineno + ':' + ev.colno) : '');
+          }catch(_e){}
+        });
+
+        // ---------- Helpers ----------
+        function $(id){ return document.getElementById(id); }
+        function on(el, evt, fn){ if(el) el.addEventListener(evt, fn, false); }
+        function safeTry(fn){ try{ fn(); } catch(_e){} }
+
+        function shuffle(arr){
+          for(var i=arr.length-1;i>0;i--){
+            var j=Math.floor(Math.random()*(i+1));
+            var t=arr[i]; arr[i]=arr[j]; arr[j]=t;
+          }
+          return arr;
+        }
+
+        function addCommas(intPart){
+          var s = String(intPart);
+          var out = '';
+          while(s.length > 3){
+            out = ',' + s.slice(-3) + out;
+            s = s.slice(0, -3);
+          }
+          return s + out;
+        }
+
+        function formatMoney(n){
+          var num = Number(n);
+          if(!isFinite(num)) num = 0;
+          var cents = Math.round(num * 100);
+          var sign = cents < 0 ? '-' : '';
+          cents = Math.abs(cents);
+          var dollars = Math.floor(cents / 100);
+          var rem = cents % 100;
+          var remStr = rem < 10 ? '0' + rem : String(rem);
+          return sign + '$' + addCommas(dollars) + '.' + remStr;
+        }
+
+        // ---------- DOM ----------
+        var grid = $('grid');
+        var boardWrap = $('boardWrap');
+        var attractOverlay = $('attractOverlay');
+        var phoneDiag = $('phoneDiag');
+        var gameContainer = $('game-container');
+
+        var quickPickBtn = $('quickPickBtn');
+        var startBtn = $('startBtn');
+        var payTableBtn = $('payTableBtn');
+        var kenoBtn = $('kenoBtn');
+
+        var payTable = $('payTable');
+        var kenoWrap = $('kenoWrap');
+        var kenoBoard = $('kenoBoard');
+
+        var voiceLabel = $('voiceLabel');
+        var voiceFemaleBtn = $('voiceFemale');
+        var voiceMaleBtn = $('voiceMale');
+        var voiceMuteBtn = $('voiceMute');
+        window.voiceFemaleBtn = voiceFemaleBtn;
+        window.voiceMaleBtn = voiceMaleBtn;
+        window.voiceMuteBtn = voiceMuteBtn;
+        window.voiceLabel = voiceLabel;
+
+        var volumeSlider = $('volumeSlider');
+        var volumeLabel = $('volumeLabel');
+        var speedSlider = $('speedSlider');
+        var speedLabel = $('speedLabel');
+
+        var kenoHitSound = $('kenoHitSound');
+        var kenoFreeHitSound = $('kenoFreeHitSound');
+        var fab5HitSound = $('fab5HitSound');
+        var centerHitSound = $('centerHitSound');
+        var comboMoveSound = $('comboMoveSound');
+        var comboStopSound = $('comboStopSound');
+        var fabFiveStingSound = $('fabFiveStingSound');
+
+        // ---------- State ----------
+        var denomination = 0.10;
+        var bet = 1;
+        var credit = 100.00;
+        var won = 0.00;
+
+        var goldHitCount = 0;
+        var freeGamesRemaining = 0;
+        var FREE_GAME_BONUS_MULT = 2;
+
+        var masterVolume = 0.80;
+        var speedFactor = 1.0;
+
+        var voiceGender = 'female';
+        var voiceMuted = false;
+
+        var gameRunning = false;
+        var fab5Numbers = [];
+
+        // ✅ FIX: _gameTimerId must exist before use
+        var _gameTimerId = null;
+
+        // ---------- Audio unlock + WebAudio synth hit ----------
+        var _ac = null;
+        var _unlocked = false;
+        function unlockAudioOnce(){
+          if(_unlocked) return;
+          _unlocked = true;
+          safeTry(function(){
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if(!AC) return;
+            if(!_ac) _ac = new AC();
+            if(_ac.state === 'suspended') _ac.resume();
+            var o = _ac.createOscillator();
+            var g = _ac.createGain();
+            g.gain.value = 0.00001;
+            o.connect(g); g.connect(_ac.destination);
+            o.start();
+            o.stop(_ac.currentTime + 0.02);
+          });
+        }
+
+        function safePlay(a, opts){
+          if(voiceMuted || masterVolume <= 0.001) return;
+          if(!a) return;
+          safeTry(function(){
+            a.volume = masterVolume;
+            a.playbackRate = (opts && typeof opts.playbackRate === 'number') ? opts.playbackRate : 1.0;
+            a.currentTime = 0;
+            a.play();
+          });
+        }
+
+        function classicFreeHit(pitch){
+          if(voiceMuted || masterVolume <= 0.001) return;
+          pitch = (typeof pitch === 'number' && isFinite(pitch)) ? pitch : 1.0;
+          safeTry(function(){
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if(!AC) return;
+            if(!_ac) _ac = new AC();
+            if(_ac.state === 'suspended') _ac.resume();
+
+            var now = _ac.currentTime;
+            var out = _ac.createGain();
+            out.gain.setValueAtTime(0.0001, now);
+            out.gain.exponentialRampToValueAtTime(Math.max(0.0001, masterVolume*0.55), now + 0.01);
+            out.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+            out.connect(_ac.destination);
+
+            var osc1 = _ac.createOscillator();
+            osc1.type = 'square';
+            osc1.frequency.setValueAtTime(860 * pitch, now);
+            osc1.frequency.exponentialRampToValueAtTime(520 * pitch, now + 0.06);
+
+            var osc2 = _ac.createOscillator();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(1320 * pitch, now + 0.01);
+            osc2.frequency.exponentialRampToValueAtTime(880 * pitch, now + 0.12);
+
+            var g1 = _ac.createGain();
+            g1.gain.setValueAtTime(0.0001, now);
+            g1.gain.exponentialRampToValueAtTime(1.0, now + 0.004);
+            g1.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+
+            var g2 = _ac.createGain();
+            g2.gain.setValueAtTime(0.0001, now + 0.01);
+            g2.gain.exponentialRampToValueAtTime(0.5, now + 0.02);
+            g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+            osc1.connect(g1); g1.connect(out);
+            osc2.connect(g2); g2.connect(out);
+
+            osc1.start(now);
+            osc2.start(now);
+            osc1.stop(now + 0.08);
+            osc2.stop(now + 0.16);
+          });
+        }
+
+        // ---------- Speech synthesis (female/male + multi-language always works)
+        var voiceList = [];
+        var voiceLang = 'en'; // default language
+
+        function refreshVoices(){
+          safeTry(function(){
+            voiceList = (window.speechSynthesis && window.speechSynthesis.getVoices) ? window.speechSynthesis.getVoices() : [];
+          });
+        }
+        refreshVoices();
+        if('speechSynthesis' in window){
+          window.speechSynthesis.onvoiceschanged = function(){ refreshVoices(); };
+        }
+
+        function pickVoice(gender, lang){
+          refreshVoices();
+          var list = voiceList || [];
+          if(!list.length) return null;
+          lang = (lang||'en').toLowerCase();
+
+          function score(v){
+            var n = String(v.name||'').toLowerCase();
+            var l = String(v.lang||'').toLowerCase();
+            var s = 0;
+            if(v.localService) s += 2;
+            if(l.indexOf(lang) === 0) s += 6;
+            if(gender === 'female'){
+              if(/female|woman|zira|susan|samantha|victoria|karen|amelie|anna|sofia/.test(n)) s += 6;
+              if(/male|man/.test(n)) s -= 3;
+            } else {
+              if(/male|man|david|mark|daniel|alex|fred|thomas|paul/.test(n)) s += 6;
+              if(/female|woman/.test(n)) s -= 3;
+            }
+            return s;
+          }
+
+          var best = list[0], bestScore = -999;
+          for(var i=0;i<list.length;i++){
+            var sc = score(list[i]);
+            if(sc > bestScore){ bestScore = sc; best = list[i]; }
+          }
+          return best || null;
+        }
+
+        function cancelSpeech(){ safeTry(function(){ if('speechSynthesis' in window) window.speechSynthesis.cancel(); }); }
+
+        function speak(text){
+          if(voiceMuted || masterVolume <= 0.001) return;
+          if(!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+
+          unlockAudioOnce();
+
+          function doSpeak(){
+            safeTry(function(){
+              cancelSpeech();
+              var u = new SpeechSynthesisUtterance(String(text||''));
+              u.lang = voiceLang;
+              u.volume = Math.max(0, Math.min(1, masterVolume));
+              var v = pickVoice(voiceGender, voiceLang);
+              if(v) u.voice = v;
+              u.pitch = (voiceGender === 'male') ? 0.9 : 1.15;
+              u.rate = 1.0;
+              window.speechSynthesis.speak(u);
+            });
+          }
+
+          if(voiceList && voiceList.length){ doSpeak(); }
+          else{ refreshVoices(); setTimeout(function(){ refreshVoices(); doSpeak(); }, 120); }
+        }
+
+        function setVoiceUI(){
+          if(!voiceLabel) return;
+          var flag = voiceLang.toUpperCase();
+          voiceLabel.textContent = voiceMuted ? '🔇' : ((voiceGender === 'male' ? '♂' : '♀') + ' ' + flag);
+        }
+
+        function stopAllSounds(){
+          var audios = document.querySelectorAll('audio');
+          for(var i=0;i<audios.length;i++){
+            (function(a){ safeTry(function(){ a.pause(); a.currentTime = 0; }); })(audios[i]);
+          }
+          cancelSpeech();
+          safeTry(function(){ if(_ac && _ac.state !== 'closed') _ac.suspend(); });
+        }
+{
+          var audios = document.querySelectorAll('audio');
+          for(var i=0;i<audios.length;i++){
+            (function(a){ safeTry(function(){ a.pause(); a.currentTime = 0; }); })(audios[i]);
+          }
+          cancelSpeech();
+          safeTry(function(){ if(_ac && _ac.state !== 'closed') _ac.suspend(); });
+        }
+
+        // ---------- Money + UI ----------
+        function costPerPlay(){ return Math.round(denomination * bet * 12 * 100) / 100; }
+        function setText(id, v){ var el=$(id); if(el) el.textContent = v; }
+
+        var animState = { won:false, credit:false, rafWon:0, rafCredit:0 };
+        function cancelAnim(which){
+          if(which === 'won' && animState.rafWon){ cancelAnimationFrame(animState.rafWon); animState.rafWon = 0; animState.won = false; }
+          if(which === 'credit' && animState.rafCredit){ cancelAnimationFrame(animState.rafCredit); animState.rafCredit = 0; animState.credit = false; }
+        }
+        function animateMoney(el, from, to, durationMs, which){
+          if(!el) return;
+          cancelAnim(which);
+          var start = performance.now();
+          var f = Number(from); if(!isFinite(f)) f = 0;
+          var t = Number(to); if(!isFinite(t)) t = 0;
+          var dur = Math.max(150, Number(durationMs)||650);
+          animState[which] = true;
+          function easeOutCubic(x){ return 1 - Math.pow(1 - x, 3); }
+          function step(now){
+            var p = Math.min(1, (now - start) / dur);
+            var e = easeOutCubic(p);
+            var v = f + (t - f) * e;
+            el.textContent = formatMoney(v);
+            if(p < 1){
+              var id = requestAnimationFrame(step);
+              if(which === 'won') animState.rafWon = id; else animState.rafCredit = id;
+            } else {
+              el.textContent = formatMoney(t);
+              if(which === 'won'){ animState.rafWon = 0; animState.won = false; }
+              else { animState.rafCredit = 0; animState.credit = false; }
+            }
+          }
+          var id0 = requestAnimationFrame(step);
+          if(which === 'won') animState.rafWon = id0; else animState.rafCredit = id0;
+        }
+
+        function updateUI(){
+          var dv = $('denomValue');
+          if(dv){
+            if(denomination < 1) dv.textContent = '$' + denomination.toFixed(2);
+            else dv.textContent = '$' + Number(denomination).toFixed(0);
+          }
+          if(!animState.credit) setText('creditValue', formatMoney(credit));
+          if(!animState.won) setText('wonValue', formatMoney(won));
+          setText('goldValue', String(goldHitCount));
+          setText('freeValue', String(freeGamesRemaining));
+          setText('wagerValue', formatMoney(costPerPlay()));
+          setText('betValue', String(bet));
+        }
+
+        function applyVolume(){
+          var v = Number(volumeSlider && volumeSlider.value);
+          masterVolume = Math.max(0, Math.min(1, (isFinite(v)?v:80)/100));
+          if(volumeLabel) volumeLabel.textContent = Math.round(masterVolume*100) + '%';
+        }
+
+        function applySpeed(){
+          var s = Number(speedSlider && speedSlider.value);
+          speedFactor = Math.max(0.5, Math.min(5.0, (isFinite(s)?s:1.0)));
+          if(speedLabel) speedLabel.textContent = speedFactor.toFixed(1) + 'x';
+        }
+
+        function setControlsLocked(locked){
+          locked = !!locked;
+          if(startBtn){
+            startBtn.disabled = locked;
+            startBtn.classList.toggle('locked-fade', locked);
+          }
+          if(quickPickBtn){
+            quickPickBtn.disabled = locked;
+            quickPickBtn.classList.toggle('locked-fade', locked);
+          }
+          if(payTableBtn) payTableBtn.disabled = false;
+          if(kenoBtn) kenoBtn.disabled = false;
+
+          if(voiceFemaleBtn) voiceFemaleBtn.disabled = locked;
+          if(voiceMaleBtn) voiceMaleBtn.disabled = locked;
+          if(voiceMuteBtn) voiceMuteBtn.disabled = locked;
+          if(volumeSlider) volumeSlider.disabled = locked;
+          if(speedSlider) speedSlider.disabled = locked;
+
+          var denomBtns = document.querySelectorAll('.denomBtn');
+          for(var i=0;i<denomBtns.length;i++) denomBtns[i].disabled = locked;
+
+          var betUp = $('betUp');
+          var betDown = $('betDown');
+          var maxBet = $('maxBetBtn');
+          if(betUp) betUp.disabled = locked;
+          if(betDown) betDown.disabled = locked;
+          if(maxBet) maxBet.disabled = locked;
+        }
+
+        // ---------- Idle / Attract mode ----------
+        var IDLE_MS = 7000;
+        var _lastActivity = Date.now();
+        var _attractTimer = null;
+
+        function hideAttract(){ if(attractOverlay) attractOverlay.classList.remove('show'); }
+        function canShowAttract(){
+          if(gameRunning) return false;
+          if(freeGamesRemaining > 0) return false;
+          if(document.body.classList.contains('free-mode')) return false;
+          return true;
+        }
+        function markActivity(){ _lastActivity = Date.now(); hideAttract(); }
+        function tickAttract(){
+          if(!attractOverlay) return;
+          if(!canShowAttract()) { hideAttract(); return; }
+          if(Date.now() - _lastActivity >= IDLE_MS) attractOverlay.classList.add('show');
+        }
+        function startAttractLoop(){ if(_attractTimer) return; _attractTimer = setInterval(tickAttract, 500); }
+
+        // ---------- Combo lines (12 lines over 5x5) ----------
+        var COMBO_LINES = (function(){
+          function idx(rr, cc){ return rr*5 + cc; }
+          var lines = [];
+          for(var c=0;c<5;c++) lines.push([idx(0,c),idx(1,c),idx(2,c),idx(3,c),idx(4,c)]);
+          for(var r=0;r<5;r++) lines.push([idx(r,0),idx(r,1),idx(r,2),idx(r,3),idx(r,4)]);
+          lines.push([idx(0,0),idx(1,1),idx(2,2),idx(3,3),idx(4,4)]);
+          lines.push([idx(0,4),idx(1,3),idx(2,2),idx(3,1),idx(4,0)]);
+          return lines;
+        })();
+
+        var comboTop=[11,1,2,3,4,5,12];
+        var comboRight=[6,7,8,9,10];
+        var comboBottom=[12,1,2,3,4,5,11];
+        var comboLeft=[6,7,8,9,10];
+
+        var comboCells = [];
+        function getComboCells(){
+          if(comboCells.length) return comboCells;
+          comboCells = Array.prototype.slice.call(document.querySelectorAll('.combo'));
+          return comboCells;
+        }
+        function getPerimeterComboCells(){
+          var cells = getComboCells();
+          var arr = cells.slice();
+          arr.sort(function(a,b){
+            var sa = Number(a.dataset.comboSlot); var sb = Number(b.dataset.comboSlot);
+            if(!isFinite(sa)) sa = 999;
+            if(!isFinite(sb)) sb = 999;
+            return sa - sb;
+          });
+          return arr;
+        }
+        function clearComboColors(){
+          var cells = getComboCells();
+          for(var i=0;i<cells.length;i++){
+            cells[i].classList.remove('combo-red');
+            cells[i].classList.remove('combo-green');
+          }
+        }
+        function applyComboByPositions(redPos, greenPos){
+          var per = getPerimeterComboCells();
+          clearComboColors();
+          for(var i=0;i<(redPos||[]).length;i++){
+            var p = ((redPos[i]%24)+24)%24;
+            if(per[p]) per[p].classList.add('combo-red');
+          }
+          for(var j=0;j<(greenPos||[]).length;j++){
+            var q = ((greenPos[j]%24)+24)%24;
+            if(per[q]) per[q].classList.add('combo-green');
+          }
+        }
+
+        function circDist(a,b){ var d = Math.abs(a-b) % 24; return Math.min(d, 24-d); }
+        function numAt(per, pos){ var el = per[((pos%24)+24)%24]; return Number(el ? el.textContent : 0); }
+        function snapPairsWithinSameColor(per, positions){
+          positions = (positions||[]).slice();
+          if(!per || per.length !== 24) return positions;
+          if(positions.length !== 2) return positions;
+          var used = Object.create(null);
+          var p0 = ((positions[0]%24)+24)%24;
+          var p1 = ((positions[1]%24)+24)%24;
+          var targetNum = numAt(per, p0);
+          used[p0] = 1;
+          function nearestMatching(fromPos){
+            var best=null, bestD=1e9;
+            for(var i=0;i<24;i++){
+              if(used[i]) continue;
+              if(numAt(per,i) !== targetNum) continue;
+              var d = circDist(fromPos, i);
+              if(d < bestD){ bestD=d; best=i; }
+            }
+            return best;
+          }
+          var cand = nearestMatching(p1);
+          if(cand === null){
+            for(var j=0;j<24;j++){
+              if(!used[j] && numAt(per,j) === targetNum){ cand=j; break; }
+            }
+          }
+          if(cand === null) return positions;
+          return [p0, cand];
+        }
+
+        var lastComboStops = { redNums:[], greenNums:[], redPos:[], greenPos:[] };
+        var lastFreeModeColor = null;
+
+        function setFreeModeCombosRandom(){
+          var color = (Math.random() < 0.5) ? 'red' : 'green';
+          if(lastFreeModeColor && color === lastFreeModeColor && Math.random() < 0.75){
+            color = (color === 'red') ? 'green' : 'red';
+          }
+          lastFreeModeColor = color;
+          clearComboColors();
+          var cells = getComboCells();
+          for(var i=0;i<cells.length;i++){
+            cells[i].classList.add(color === 'red' ? 'combo-red' : 'combo-green');
+          }
+        }
+
+        var comboSpin = { running:false, stopping:false, stopAt:0, interval:80, redPos:[], greenPos:[], onStop:null, lastMoveAt:0 };
+
+        function startComboSpin(){
+          if(freeGamesRemaining > 0) return;
+          var per = getPerimeterComboCells();
+          if(per.length !== 24) return;
+
+          comboSpin.running = true;
+          comboSpin.stopping = false;
+          comboSpin.onStop = null;
+          comboSpin.interval = Math.max(55, Math.floor(70 / (speedFactor || 1)));
+          comboSpin.lastMoveAt = 0;
+
+          var seed = Math.floor(Math.random()*24);
+          comboSpin.redPos = [seed%24, (seed+12)%24];
+          comboSpin.greenPos = [(seed + 3) % 24, (seed + 15) % 24];
+          applyComboByPositions(comboSpin.redPos, comboSpin.greenPos);
+
+          function tick(){
+            if(!comboSpin.running) return;
+
+            for(var i=0;i<comboSpin.redPos.length;i++) comboSpin.redPos[i] = (comboSpin.redPos[i] + 1) % 24;
+            for(var j=0;j<comboSpin.greenPos.length;j++) comboSpin.greenPos[j] = (comboSpin.greenPos[j] + 1) % 24;
+            applyComboByPositions(comboSpin.redPos, comboSpin.greenPos);
+
+            var now = Date.now();
+            if(now - comboSpin.lastMoveAt > 120){
+              comboSpin.lastMoveAt = now;
+              safePlay(comboMoveSound);
+            }
+
+            if(comboSpin.stopping){
+              comboSpin.interval = Math.min(260, comboSpin.interval * 1.16);
+              if(Date.now() >= comboSpin.stopAt){
+                comboSpin.running = false;
+                safePlay(comboStopSound);
+
+                var per2 = getPerimeterComboCells();
+                comboSpin.redPos = snapPairsWithinSameColor(per2, comboSpin.redPos);
+                comboSpin.greenPos = snapPairsWithinSameColor(per2, comboSpin.greenPos);
+                applyComboByPositions(comboSpin.redPos, comboSpin.greenPos);
+
+                per2 = getPerimeterComboCells();
+                lastComboStops.redPos = comboSpin.redPos.slice();
+                lastComboStops.greenPos = comboSpin.greenPos.slice();
+                lastComboStops.redNums = [];
+                lastComboStops.greenNums = [];
+
+                for(var r=0;r<lastComboStops.redPos.length;r++){
+                  var el = per2[lastComboStops.redPos[r]];
+                  lastComboStops.redNums.push(Number(el ? el.textContent : 0));
+                }
+                for(var g=0;g<lastComboStops.greenPos.length;g++){
+                  var el2 = per2[lastComboStops.greenPos[g]];
+                  lastComboStops.greenNums.push(Number(el2 ? el2.textContent : 0));
+                }
+
+                if(typeof comboSpin.onStop === 'function') comboSpin.onStop();
+                return;
+              }
+            }
+
+            setTimeout(tick, comboSpin.interval);
+          }
+
+          setTimeout(tick, comboSpin.interval);
+        }
+
+        function stopComboSpinSmooth(msAfterEnd, cb){
+          if(!comboSpin.running){ if(typeof cb==='function') cb(); return; }
+          comboSpin.stopping = true;
+          comboSpin.stopAt = Date.now() + Math.max(0, (msAfterEnd|0));
+          comboSpin.onStop = cb || null;
+        }
+
+        function renderBoard(){
+          if(!grid) return;
+          grid.innerHTML='';
+          var idx = 0;
+
+          for(var i=0;i<49;i++){
+            var cell = document.createElement('div');
+            var r=Math.floor(i/7), c=i%7;
+
+            var comboSlot = null;
+            if(r===0){ comboSlot = c; }
+            else if(c===6 && r>0 && r<6){ comboSlot = 7 + (r-1); }
+            else if(r===6){ comboSlot = 12 + (6 - c); }
+            else if(c===0 && r>0 && r<6){ comboSlot = 19 + (5 - r); }
+
+            if(r===0){ cell.className='cell combo'; cell.textContent=comboTop[c]||''; }
+            else if(c===6 && r>0 && r<6){ cell.className='cell combo'; cell.textContent=comboRight[r-1]||''; }
+            else if(r===6){ cell.className='cell combo'; cell.textContent=comboBottom[c]||''; }
+            else if(c===0 && r>0 && r<6){ cell.className='cell combo'; cell.textContent=comboLeft[r-1]||''; }
+            else {
+              cell.className='cell fab5';
+              cell.textContent=String(fab5Numbers[idx]||'');
+              idx++;
+              if(idx===13) cell.classList.add('fab5-center');
+            }
+
+            if(comboSlot !== null) cell.dataset.comboSlot = String(comboSlot);
+            grid.appendChild(cell);
+          }
+
+          comboCells = [];
+          getComboCells();
+        }
+
+        function buildKenoBoard(){
+          if(!kenoBoard || kenoBoard.children.length) return;
+          var frag = document.createDocumentFragment();
+          for(var n=1;n<=80;n++){
+            var c=document.createElement('div');
+            c.className='keno-cell';
+            c.textContent=String(n);
+            frag.appendChild(c);
+          }
+          kenoBoard.appendChild(frag);
+        }
+
+        function clearHitsAndWins(){
+          var fab = document.querySelectorAll('.fab5');
+          for(var i=0;i<fab.length;i++){
+            fab[i].classList.remove('hit','hit-free','line-win');
+            fab[i].dataset.hit = '';
+            fab[i].removeAttribute('data-win');
+          }
+          var kc = document.querySelectorAll('.keno-cell');
+          for(var j=0;j<kc.length;j++) kc[j].classList.remove('keno-hit','keno-hit-free');
+        }
+
+        function generateFab5Board(){
+          var nums=[];
+          for(var i=1;i<=80;i++) nums.push(i);
+          shuffle(nums);
+          fab5Numbers = nums.slice(0,25);
+          renderBoard();
+          clearHitsAndWins();
+          clearComboColors();
+        }
+
+        function basePayFromHits(h){
+          if(h>=5) return 250;
+          if(h===4) return 75;
+          if(h===3) return 25;
+          return 0;
+        }
+
+        function computeComboHits(){
+          var fab = document.querySelectorAll('.fab5');
+          var out = [];
+          for(var i=0;i<12;i++){
+            var line = COMBO_LINES[i];
+            var hits = 0;
+            for(var j=0;j<5;j++){
+              var el = fab[line[j]];
+              if(el && el.dataset.hit === '1') hits++;
+            }
+            out.push(hits);
+          }
+          return out;
+        }
+
+        function computePaidLines(comboHits){
+          var lines = [];
+          for(var i=0;i<comboHits.length;i++){
+            var hits = comboHits[i];
+            var base = basePayFromHits(hits);
+            if(base>0) lines.push({ comboNum:i+1, hits:hits, basePay:base });
+          }
+          return lines;
+        }
+
+        function totalBasePay(paidLines){
+          var sum = 0;
+          for(var i=0;i<paidLines.length;i++) sum += paidLines[i].basePay;
+          return sum;
+        }
+
+        function clearLineWinHighlights(){
+          var fab=document.querySelectorAll('.fab5');
+          for(var i=0;i<fab.length;i++){
+            fab[i].classList.remove('line-win');
+            fab[i].removeAttribute('data-win');
+          }
+        }
+
+        function applyLineWinHighlights(paidLines){
+          clearLineWinHighlights();
+          if(!paidLines || !paidLines.length) return;
+          var fab=document.querySelectorAll('.fab5');
+          for(var p=0;p<paidLines.length;p++){
+            var ln = paidLines[p].comboNum;
+            var hits = paidLines[p].hits;
+            var basePay = paidLines[p].basePay;
+            var lineIdx = ln - 1;
+            var cells = COMBO_LINES[lineIdx];
+            for(var j=0;j<cells.length;j++){
+              var el = fab[cells[j]];
+              if(el){
+                el.classList.add('line-win');
+                el.setAttribute('data-win', 'C' + ln + ': ' + hits + ' hits ' + basePay.toFixed(0) + ' Coins');
+              }
+            }
+          }
+        }
+
+        function settleWin(isFreeGame, basePay, centerHit, paidLines){
+          var prevCredit = credit;
+          paidLines = Array.isArray(paidLines) ? paidLines : [];
+
+          var hasFabFive = false;
+          for(var v=0; v<paidLines.length; v++){
+            if(paidLines[v].hits === 5){ hasFabFive = true; break; }
+          }
+          if(hasFabFive){
+            safePlay(fabFiveStingSound);
+            setTimeout(function(){ safePlay(fabFiveStingSound); }, 180);
+            setTimeout(function(){ speak('Fabulous Five!'); }, 420);
+          }
+
+          if(centerHit){
+            freeGamesRemaining += 2;
+            goldHitCount += 1;
+          }
+
+          applyLineWinHighlights(paidLines);
+
+          if(isFreeGame){
+            var payFree = basePay * FREE_GAME_BONUS_MULT;
+            won = payFree>0 ? Math.round((payFree * denomination * bet) * 100) / 100 : 0;
+            credit = Math.round((credit + won) * 100) / 100;
+            updateUI();
+            animateMoney($('wonValue'), 0, won, 650, 'won');
+            animateMoney($('creditValue'), prevCredit, credit, 650, 'credit');
+            return;
+          }
+
+          var redMult = 1, greenMult = 1;
+          if(paidLines.length){
+            var winning = Object.create(null);
+            for(var i=0;i<paidLines.length;i++) winning[Number(paidLines[i].comboNum)] = 1;
+            for(var r=0;r<(lastComboStops.redNums||[]).length;r++){
+              if(winning[Number(lastComboStops.redNums[r])]){ redMult = 5; break; }
+            }
+            for(var g=0;g<(lastComboStops.greenNums||[]).length;g++){
+              if(winning[Number(lastComboStops.greenNums[g])]){ greenMult = 2; break; }
+            }
+          }
+
+          var pay = basePay * redMult * greenMult;
+          won = pay>0 ? Math.round((pay * denomination * bet) * 100) / 100 : 0;
+          credit = Math.round((credit + won) * 100) / 100;
+          updateUI();
+          animateMoney($('wonValue'), 0, won, 650, 'won');
+          animateMoney($('creditValue'), prevCredit, credit, 650, 'credit');
+        }
+
+        function startGame(isFreeGame){
+          markActivity();
+          if(gameRunning) return;
+          gameRunning = true;
+          setControlsLocked(true);
+          won = 0;
+          cancelAnim('won');
+          cancelAnim('credit');
+          updateUI();
+
+          // Clear any previous timer before starting
+          if(_gameTimerId){ clearTimeout(_gameTimerId); _gameTimerId = null; }
+
+          clearHitsAndWins();
+          clearLineWinHighlights();
+
+          if(isFreeGame){
+            if(freeGamesRemaining > 0) freeGamesRemaining -= 1;
+            document.body.classList.add('free-mode');
+            setFreeModeCombosRandom();
+          } else {
+            document.body.classList.remove('free-mode');
+            startComboSpin();
+          }
+
+          var picks=[]; for(var i=1;i<=80;i++) picks.push(i);
+          shuffle(picks);
+          var draw = picks.slice(0,25);
+
+          var fabEls = document.querySelectorAll('.fab5');
+          var centerHit = false;
+
+          var fabMap = Object.create(null);
+          for(var f=0; f<fabEls.length; f++){
+            var fv = Number(fabEls[f].textContent);
+            if(!fabMap[fv]) fabMap[fv] = [];
+            fabMap[fv].push({ el: fabEls[f], idx: f });
+          }
+
+          var kenoEls = document.querySelectorAll('.keno-cell');
+          var kenoMap = Object.create(null);
+          for(var k=0; k<kenoEls.length; k++) kenoMap[Number(kenoEls[k].textContent)] = kenoEls[k];
+
+          var drawIndex = 0;
+
+          function step(){
+            if(drawIndex >= draw.length){
+              var comboHits = computeComboHits();
+              var paidLines = computePaidLines(comboHits);
+              var basePay = totalBasePay(paidLines);
+
+              if(isFreeGame){
+                settleWin(true, basePay, centerHit, paidLines);
+                gameRunning = false;
+                _gameTimerId = null;
+
+                if(freeGamesRemaining > 0){
+                  _gameTimerId = setTimeout(function(){ startGame(true); }, 400);
+                } else {
+                  document.body.classList.remove('free-mode');
+                  setControlsLocked(false);
+                }
+                return;
+              }
+
+              stopComboSpinSmooth(1000, function(){
+                settleWin(false, basePay, centerHit, paidLines);
+                gameRunning = false;
+                _gameTimerId = null;
+                setControlsLocked(false);
+              });
+              return;
+            }
+
+            var n = draw[drawIndex++];
+
+            var kc = kenoMap[n];
+            if(kc) kc.classList.add(isFreeGame ? 'keno-hit-free' : 'keno-hit');
+
+            if(isFreeGame) classicFreeHit(1.02);
+            else safePlay(kenoHitSound);
+
+            var list = fabMap[n];
+            if(list){
+              for(var ii=0; ii<list.length; ii++){
+                var fc = list[ii].el;
+                fc.classList.add('hit');
+                if(isFreeGame){
+                  fc.classList.add('hit-free');
+                  (function(el){ setTimeout(function(){ el.classList.remove('hit-free'); }, 700); })(fc);
+                }
+                fc.dataset.hit = '1';
+
+                safePlay(fab5HitSound);
+                if(isFreeGame) classicFreeHit(1.12);
+
+                if(list[ii].idx === 12){
+                  centerHit = true;
+                  safePlay(centerHitSound);
+                  speak('Gold Hit! Two free games.');
+                }
+              }
+            }
+
+            var baseDelay = 250;
+            var delay = Math.max(80, Math.floor(baseDelay / (speedFactor || 1)));
+            _gameTimerId = setTimeout(step, delay);
+          }
+
+          step();
+        }
+
+        var denomBtns = document.querySelectorAll('.denomBtn');
+        function setDenom(v){
+          goldHitCount = 0;
+          freeGamesRemaining = 0;
+          document.body.classList.remove('free-mode');
+          credit = Math.round((120 * v) * 100) / 100;
+          denomination = v;
+          for(var i=0;i<denomBtns.length;i++){
+            denomBtns[i].classList.toggle('active', Number(denomBtns[i].dataset.denom) === v);
+          }
+          updateUI();
+        }
+
+        function armFade(el){
+          if(!el) return;
+          var t = null;
+          function ping(){
+            el.classList.add('active');
+            if(t) clearTimeout(t);
+            t = setTimeout(function(){ el.classList.remove('active'); }, 1400);
+          }
+          el.addEventListener('pointerenter', ping, { passive:true });
+          el.addEventListener('pointerdown', ping, { passive:true });
+          el.addEventListener('focusin', ping);
+        }
+        safeTry(function(){ armFade($('voicePanel')); armFade($('volumePanel')); armFade($('speedPanel')); armFade($('betPanel')); });
+
+        var _pinch = { active:false, startDist:0, startScale:1, scale:1, p1:null, p2:null };
+        function _dist(a,b){ var dx=a.clientX-b.clientX, dy=a.clientY-b.clientY; return Math.hypot(dx,dy); }
+        function _applyScale(){
+          if(!gameContainer) return;
+          gameContainer.style.transformOrigin = 'center top';
+          gameContainer.style.transform = 'scale(' + _pinch.scale.toFixed(3) + ')';
+        }
+        window.addEventListener('pointerdown', function(e){
+          if(e.pointerType !== 'touch') return;
+          if(!_pinch.p1){ _pinch.p1 = e; }
+          else if(!_pinch.p2){
+            _pinch.p2 = e;
+            _pinch.active = true;
+            _pinch.startDist = _dist(_pinch.p1, _pinch.p2);
+            _pinch.startScale = _pinch.scale;
+          }
+        }, { passive:true });
+        window.addEventListener('pointermove', function(e){
+          if(!_pinch.active) return;
+          if(_pinch.p1 && e.pointerId === _pinch.p1.pointerId) _pinch.p1 = e;
+          if(_pinch.p2 && e.pointerId === _pinch.p2.pointerId) _pinch.p2 = e;
+          if(_pinch.p1 && _pinch.p2){
+            var d = _dist(_pinch.p1, _pinch.p2);
+            var s = _pinch.startScale * (d / Math.max(10, _pinch.startDist));
+            _pinch.scale = Math.min(Math.max(s, 0.80), 1.35);
+            _applyScale();
+          }
+        }, { passive:true });
+        window.addEventListener('pointerup', function(e){
+          if(_pinch.p1 && e.pointerId === _pinch.p1.pointerId) _pinch.p1 = null;
+          if(_pinch.p2 && e.pointerId === _pinch.p2.pointerId) _pinch.p2 = null;
+          if(!_pinch.p1 || !_pinch.p2) _pinch.active = false;
+        }, { passive:true });
+
+        function fitToScreen(){
+          var vw = Math.max(320, window.innerWidth || 0);
+          var isPhone = vw <= 420;
+          var maxW = isPhone ? (vw * 0.96) : Math.min(vw * 0.98, 720);
+          var gap = isPhone ? 4 : ((vw < 520) ? 5 : 6);
+          var cell = Math.floor((maxW - (gap * 6)) / 7);
+          cell = isPhone ? Math.max(24, Math.min(44, cell)) : Math.max(26, Math.min(52, cell));
+          document.documentElement.style.setProperty('--gap', gap + 'px');
+          document.documentElement.style.setProperty('--cell', cell + 'px');
+          document.documentElement.style.setProperty('--pad', (isPhone ? 8 : 10) + 'px');
+        }
+
+        var phoneTestEnabled = false;
+        function isPhoneTestRequested(){
+          try{
+            var h = (location.hash || '').toLowerCase();
+            var q = (location.search || '').toLowerCase();
+            return h.indexOf('phonetest') >= 0 || q.indexOf('phonetest=1') >= 0;
+          }catch(_e){ return false; }
+        }
+        function setPhoneDiagVisible(on){
+          phoneTestEnabled = !!on;
+          if(!phoneDiag) return;
+          phoneDiag.style.display = phoneTestEnabled ? 'block' : 'none';
+          if(phoneTestEnabled) runLayoutChecks();
+        }
+        function runLayoutChecks(){
+          if(!phoneTestEnabled || !phoneDiag) return;
+          var vw = window.innerWidth || 0;
+          var vh = window.innerHeight || 0;
+          var docW = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+          var overflowX = docW - vw;
+
+          var gridRect  = (grid && grid.getBoundingClientRect) ? grid.getBoundingClientRect() : null;
+          var creditRect = (document.getElementById('creditBar')||{}).getBoundingClientRect ? document.getElementById('creditBar').getBoundingClientRect() : null;
+          var ctrlRect = (document.querySelector('.controls')||{}).getBoundingClientRect ? document.querySelector('.controls').getBoundingClientRect() : null;
+
+          var kenoVisible = kenoWrap && kenoWrap.classList.contains('visible');
+          var kenoOk = true;
+          var kenoMsg = 'Hidden';
+          if(kenoVisible && kenoWrap && kenoBoard){
+            var kw = kenoWrap.getBoundingClientRect().width;
+            var kb = kenoBoard.getBoundingClientRect().width;
+            kenoOk = kb <= kw + 0.5;
+            kenoMsg = 'Keno width ' + Math.round(kb) + 'px / Wrap ' + Math.round(kw) + 'px';
+          }
+
+          var btns = document.querySelectorAll('.controls button');
+          var smallTap = 0;
+          for(var i=0;i<btns.length;i++){
+            var r = btns[i].getBoundingClientRect();
+            if(Math.min(r.width, r.height) < 40) smallTap++;
+          }
+
+          var lines = [];
+          function pushLine(state, text){ lines.push({state:state, text:text}); }
+
+          if(overflowX > 2) pushLine('bad', 'Horizontal overflow detected: +' + Math.round(overflowX) + 'px');
+          else pushLine('ok', 'No horizontal overflow (docW=' + docW + 'px, vw=' + vw + 'px)');
+
+          if(gridRect) pushLine((gridRect.width <= vw + 0.5) ? 'ok' : 'bad', 'Fab5 grid width ' + Math.round(gridRect.width) + 'px vs viewport ' + vw + 'px');
+          if(creditRect) pushLine((creditRect.width <= vw + 0.5) ? 'ok' : 'bad', 'Stats bar width ' + Math.round(creditRect.width) + 'px vs viewport ' + vw + 'px');
+          if(ctrlRect) pushLine((ctrlRect.width <= vw + 0.5) ? 'ok' : 'bad', 'Buttons bar width ' + Math.round(ctrlRect.width) + 'px vs viewport ' + vw + 'px');
+          pushLine(kenoOk ? 'ok' : 'bad', 'Keno board fit: ' + kenoMsg);
+          pushLine((smallTap>0) ? 'warn' : 'ok', (smallTap>0 ? (smallTap + ' main buttons under 40px min dimension') : 'Tap targets OK (>=40px min dimension)'));
+
+          var cellPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')) || 0;
+          var gapPx  = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 0;
+          pushLine('ok', 'Computed --cell=' + Math.round(cellPx) + 'px, --gap=' + Math.round(gapPx) + 'px');
+
+          var header = ''
+            + '<div class="row">'
+            +   '<div><span class="k">PHONE TEST</span> <span class="v">' + vw + '×' + vh + '</span></div>'
+            +   '<div style="display:flex;gap:6px;align-items:center">'
+            +     '<button id="ptRefresh" type="button">Refresh</button>'
+            +     '<button id="ptClose" type="button">Close</button>'
+            +   '</div>'
+            + '</div>'
+            + '<div style="margin-top:4px;opacity:.85">Open with <code>#phoneTest</code> or <code>?phoneTest=1</code>.</div>';
+
+          var body = '<div class="lines">' + lines.map(function(l){
+            return '<div class="line"><span class="dot ' + l.state + '"></span><div>'
+              + (l.state==='ok' ? '<span class="ok">PASS</span>' : (l.state==='bad' ? '<span class="bad">FAIL</span>' : '<span class="warn">WARN</span>'))
+              + ' — ' + l.text + '</div></div>';
+          }).join('') + '</div>';
+
+          phoneDiag.innerHTML = header + body;
+
+          safeTry(function(){
+            var r = $('ptRefresh');
+            var c = $('ptClose');
+            if(r) r.onclick = function(){ runLayoutChecks(); };
+            if(c) c.onclick = function(){ setPhoneDiagVisible(false); };
+          });
+        }
+        function maybeEnablePhoneTest(){ if(isPhoneTestRequested()) setPhoneDiagVisible(true); }
+
+        on(payTableBtn, 'click', function(){ markActivity(); if(payTable) payTable.classList.toggle('visible'); });
+        on(kenoBtn, 'click', function(){
+          markActivity();
+          buildKenoBoard();
+          if(kenoWrap) kenoWrap.classList.toggle('visible');
+          runLayoutChecks();
+        });
+        on(quickPickBtn, 'click', function(){ markActivity(); if(!gameRunning) generateFab5Board(); });
+        on(startBtn, 'click', function(){
+          markActivity();
+          if(gameRunning) return;
+          if(freeGamesRemaining > 0) startGame(true);
+          else startGame(false);
+        });
+
+        on(volumeSlider, 'input', function(){ markActivity(); applyVolume(); });
+        on(speedSlider, 'input', function(){ markActivity(); applySpeed(); });
+
+        on(voiceFemaleBtn, 'click', function(){ markActivity(); voiceGender='female'; voiceMuted=false; setVoiceUI(); speak('Hello'); });
+        on(voiceMaleBtn, 'click', function(){ markActivity(); voiceGender='male'; voiceMuted=false; setVoiceUI(); speak('Hello'); });
+        on(voiceMuteBtn, 'click', function(){ markActivity(); voiceMuted=!voiceMuted; setVoiceUI(); if(voiceMuted) stopAllSounds(); else speak('Hello'); });
+
+        on($('betUp'), 'click', function(){ markActivity(); if(!gameRunning && bet<10){ bet++; updateUI(); } });
+        on($('betDown'), 'click', function(){ markActivity(); if(!gameRunning && bet>1){ bet--; updateUI(); } });
+        on($('maxBetBtn'), 'click', function(){ markActivity(); if(!gameRunning){ bet = 10; updateUI(); } });
+
+        for(var di=0; di<denomBtns.length; di++){
+          on(denomBtns[di], 'click', function(e){
+            if(gameRunning) return;
+            var vv = Number(e.currentTarget.dataset.denom);
+            if(isFinite(vv)) { markActivity(); setDenom(vv); }
+          });
+        }
+
+        safeTry(function(){
+          ['pointerdown','keydown','wheel','touchstart'].forEach(function(evt){
+            window.addEventListener(evt, function(){ markActivity(); unlockAudioOnce(); }, { passive:true });
+          });
+        });
+
+        safeTry(function(){
+          if(!attractOverlay) return;
+          attractOverlay.addEventListener('pointerdown', function(ev){
+            var x = ev.clientX, y = ev.clientY;
+            hideAttract();
+            _lastActivity = Date.now();
+            setTimeout(function(){
+              try{
+                var target = document.elementFromPoint(x, y);
+                if(target && target !== attractOverlay){
+                  target.dispatchEvent(new MouseEvent('click', { bubbles:true, cancelable:true, clientX:x, clientY:y }));
+                }
+              }catch(_e){}
+            }, 0);
+          }, { passive:true });
+        });
+
+                // ---------- PayPal Buy Credits (SAFE, isolated) ----------
+        safeTry(function(){
+          if(!window.paypal || !document.getElementById('paypal-button-container')) return;
+          paypal.Buttons({
+            style:{ layout:'horizontal', height:28 },
+            createOrder:function(data, actions){
+              return actions.order.create({
+                purchase_units:[{ amount:{ value:'4.99' } }]
+              });
+            },
+            onApprove:function(data, actions){
+              return actions.order.capture().then(function(){
+                credit = Math.round((credit + 50) * 100) / 100; // example credit add
+                updateUI();
+                speak('Credits added. Good luck!');
+              });
+            }
+          }).render('#paypal-button-container');
+        });
+
+        // ---------- PWA Service Worker ----------
+        try{
+          if('serviceWorker' in navigator){
+            window.addEventListener('load', function(){
+              navigator.serviceWorker.register('service-worker.js');
+            });
+          }
+        }catch(_e){}
+
+        // ---------- PWA Service Worker ----------
+        safeTry(function(){
+          if(!('serviceWorker' in navigator)) return;
+          window.addEventListener('load', function(){
+            navigator.serviceWorker.register('service-worker.js').catch(function(err){
+              console.warn('SW register failed', err);
+            });
+          });
+        });
+
+        // ---------- Init ----------
+        fitToScreen();
+        buildKenoBoard();
+        maybeEnablePhoneTest();
+        if(kenoWrap) kenoWrap.classList.remove('visible');
+
+        setDenom(0.10);
+        applyVolume();
+        applySpeed();
+        setVoiceUI();
+
+        generateFab5Board();
+
+        var seed = Math.floor(Math.random()*24);
+        lastComboStops.redPos = [seed%24, (seed+12)%24];
+        lastComboStops.greenPos = [(seed + 3) % 24, (seed + 15) % 24];
+        applyComboByPositions(lastComboStops.redPos, lastComboStops.greenPos);
+
+        updateUI();
+        setControlsLocked(false);
+        startAttractLoop();
+
+        // ---------- Self-tests (light) ----------
+        safeTry(function(){
+          var results=[];
+          function assert(name, cond){ results.push({name:name, pass:!!cond}); }
+          assert('_gameTimerId defined', typeof _gameTimerId !== 'undefined');
+          assert('Grid exists', !!grid);
+          assert('Grid has 49 cells', grid && grid.children.length === 49);
+          assert('Keno has 80 cells', document.querySelectorAll('.keno-cell').length === 80);
+          assert('Voice female button exists', !!voiceFemaleBtn);
+          assert('Voice male button exists', !!voiceMaleBtn);
+          assert('Voice mute button exists', !!voiceMuteBtn);
+          assert('Viewport includes viewport-fit=cover', /viewport-fit=cover/.test(document.querySelector('meta[name="viewport"]').getAttribute('content')||''));
+          assert('Theme-color meta exists', !!document.querySelector('meta[name="theme-color"]'));
+          console.log('[Self-tests]', results);
+        });
+
+      })();
+    </script>
+  </div>
+</body>
+</html>
